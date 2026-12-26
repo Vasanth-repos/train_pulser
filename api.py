@@ -13,7 +13,7 @@
     GET  /api/models                           every model compared, and the one in use (Level 9)
     GET  /api/accuracy/live?days=7             live ETAs scored against what actually happened (Level 10)
 
-Positions live in the `positions` table of data/trackpulse.db. Level 8 (live feed) will
+Positions live in the `positions` table of data/trainpulser.db. Level 8 (live feed) will
 just POST to /position, so nothing here changes when real data arrives. Every new position's
 ETAs are logged to `predictions` so they can be scored once the train arrives (Level 10).
 ponytail: POST has no auth; add a shared token before this is reachable from the internet.

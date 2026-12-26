@@ -19,7 +19,7 @@ from functools import cache
 from pathlib import Path
 from statistics import median, quantiles
 
-DB = Path(__file__).parent.parent / "data" / "trackpulse.db"
+DB = Path(__file__).parent.parent / "data" / "trainpulser.db"
 K = 50            # similar past runs used per prediction
 MIN_RUNS = 10     # fewer comparable runs than this -> fall back to "delay stays the same"
 SANE = (-120, 600)

@@ -11,7 +11,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-DB = Path(__file__).parent.parent / "data" / "trackpulse.db"
+DB = Path(__file__).parent.parent / "data" / "trainpulser.db"
 IST = timezone(timedelta(hours=5, minutes=30))
 
 

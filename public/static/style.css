@@ -1,4 +1,4 @@
-/* Track Pulse. Light only. Indian Railways blue, platform grey, station-board yellow.
+/* Train Pulser. Light only. Indian Railways blue, platform grey, station-board yellow.
    Green = time won back, red = time lost: the same two colours everywhere, including on the track. */
 :root {
   --brand: #1f3f8f;

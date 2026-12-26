@@ -13,7 +13,7 @@ from collections import defaultdict
 from pathlib import Path
 from statistics import mean, median, quantiles
 
-DB = Path(__file__).parent.parent / "data" / "trackpulse.db"
+DB = Path(__file__).parent.parent / "data" / "trainpulser.db"
 # Delays outside this window are diversions or bad reports (157 rows in Level 2); they'd
 # swamp the averages, so those stops are left out of the sections.
 SANE = (-120, 600)

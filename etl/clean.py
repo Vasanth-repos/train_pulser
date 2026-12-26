@@ -1,4 +1,4 @@
-"""Level 2: raw Kaggle CSVs (data/raw/*.csv) -> one clean `runs` table in data/trackpulse.db.
+"""Level 2: raw Kaggle CSVs (data/raw/*.csv) -> one clean `runs` table in data/trainpulser.db.
 
 One row = one train, one run (date it left origin), one station it actually reported at.
 Times are stored as full "YYYY-MM-DD HH:MM" so runs past midnight need no special care.
@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
 RAW = ROOT / "data" / "raw"
-DB = ROOT / "data" / "trackpulse.db"
+DB = ROOT / "data" / "trainpulser.db"
 # Passenger trains stopped 2020-03-22 and restarted 2021-11-18. The few weeks before the
 # stop ran a pre-COVID timetable, so only the post-restart era is kept.
 START = "2021-11-18"

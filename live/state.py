@@ -63,11 +63,11 @@ def load():
 def save():
     buf = io.BytesIO()
     with tempfile.TemporaryDirectory() as tmp, tarfile.open(fileobj=buf, mode="w:gz", compresslevel=6) as tar:
-        snap = Path(tmp) / "trackpulse.db"
-        src, dst = sqlite3.connect(DATA / "trackpulse.db"), sqlite3.connect(snap)
+        snap = Path(tmp) / "trainpulser.db"
+        src, dst = sqlite3.connect(DATA / "trainpulser.db"), sqlite3.connect(snap)
         src.backup(dst)  # a consistent copy, WAL included
         src.close(), dst.close()  # `with` would only commit, and Windows can't delete an open file
-        tar.add(snap, "trackpulse.db")
+        tar.add(snap, "trainpulser.db")
         for name in KEEP:
             if (DATA / name).exists():
                 tar.add(DATA / name, name)

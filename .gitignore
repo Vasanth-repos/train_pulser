@@ -4,7 +4,7 @@ __pycache__/
 .env
 
 # Built locally (see README): the run history database and the trained model
-data/trackpulse.db*
+data/trainpulser.db*
 data/model.joblib
 data/raw/
 runs.db

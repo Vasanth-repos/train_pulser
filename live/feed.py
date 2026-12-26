@@ -316,7 +316,7 @@ def backfill(first: str, last: str, trains: list[str] | None = None):
         list(pool.map(one, trains or list(TRAINS)))
 
 
-# ---- replay: a past day from data/trackpulse.db ---------------------------------------------
+# ---- replay: a past day from data/trainpulser.db ---------------------------------------------
 
 def replay(base: str, day: str, speed: float, tick_s: float):
     con = sqlite3.connect(DB, timeout=30)
@@ -354,7 +354,7 @@ def _check():
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("mode", choices=["live", "replay", "backfill", "relearn"])
-    p.add_argument("day", nargs="?", help="replay: YYYY-MM-DD from data/trackpulse.db; backfill: first day")
+    p.add_argument("day", nargs="?", help="replay: YYYY-MM-DD from data/trainpulser.db; backfill: first day")
     p.add_argument("last", nargs="?", help="backfill: last day (default yesterday)")
     p.add_argument("--trains", help="backfill: comma-separated train numbers (default all)")
     p.add_argument("--base", default="http://127.0.0.1:5000")
