@@ -1,7 +1,6 @@
 # Train Pulser
 
-**SIH 2026 · Problem SIH26028 · Dynamic forecast of expected time of arrival (ETA) for coaching trains**
-**Theme: Smart Automation · Team Tech Sprints (team ID 141310)**
+**Dynamic forecast of expected time of arrival (ETA) for coaching trains**
 
 Train Pulser gives every station ahead of a running train an arrival time with a confidence range, learnt from how
 trains really run. Its core idea: **late now doesn't mean late there.** The timetable hides spare time on some
@@ -82,8 +81,7 @@ past runs).
 Light theme, works on phones; delays read as hours and minutes ("+5 h 38 min") with the day or date for arrivals past
 midnight. A 3-minute walkthrough for judges is in [DEMO.md](DEMO.md).
 
-**Public link:** https://sih-26028.vercel.app serves a snapshot of the site: `python snapshot.py` rebuilds `public/`,
-and committing it updates the link. The live version, with the 5-minute feed and the what-if form, runs on our server.
+**Static snapshot:** `python snapshot.py` rebuilds `public/` for static hosting (such as Vercel via `vercel.json`). The live version, with the 5-minute feed and the what-if form, runs on our server.
 
 ## How it works
 

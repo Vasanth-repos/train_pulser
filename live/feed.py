@@ -65,7 +65,7 @@ def last_position(no: str, stops: list[dict]) -> tuple[str, float, str] | None:
 def fetch(no: str, day) -> list[dict]:
     """The source's stops for one run, each with only the times it actually observed:
     {station, arr, dep} as unix seconds or None, plus sch_arr / sch_dep."""
-    req = urllib.request.Request(LIVE_URL.format(d=day, no=no), headers={"User-Agent": "TrainPulser-SIH-prototype"})
+    req = urllib.request.Request(LIVE_URL.format(d=day, no=no), headers={"User-Agent": "TrainPulser-prototype"})
     data = json.load(urllib.request.urlopen(req, timeout=20))
     out = []
     for s in data.get("days_schedule", []):
@@ -91,7 +91,7 @@ BACKUP_URL = "https://railradar.in/api/v1/trains/{no}/live"
 
 
 def railradar(no: str) -> dict:
-    req = urllib.request.Request(BACKUP_URL.format(no=no), headers={"User-Agent": "TrainPulser-SIH-prototype"})
+    req = urllib.request.Request(BACKUP_URL.format(no=no), headers={"User-Agent": "TrainPulser-prototype"})
     return json.load(urllib.request.urlopen(req, timeout=20))["data"]
 
 
@@ -225,7 +225,7 @@ def source_name(no: str) -> str | None:
     """The train's name as the live source has it: for specials and new trains missing from our list."""
     for k in range(3):
         day = datetime.now(IST).date() - timedelta(days=k)
-        req = urllib.request.Request(LIVE_URL.format(d=day, no=no), headers={"User-Agent": "TrainPulser-SIH-prototype"})
+        req = urllib.request.Request(LIVE_URL.format(d=day, no=no), headers={"User-Agent": "TrainPulser-prototype"})
         try:
             name = json.load(urllib.request.urlopen(req, timeout=20)).get("train_name")
         except Exception:

@@ -33,7 +33,7 @@ def squares(con) -> list[str]:
 def fetch(url: str, cells: list[str]) -> list[tuple]:
     lat = ",".join(c.split(",")[0] for c in cells)
     lng = ",".join(c.split(",")[1] for c in cells)
-    req = urllib.request.Request(url + QUERY.format(lat=lat, lng=lng), headers={"User-Agent": "TrainPulser-SIH-prototype"})
+    req = urllib.request.Request(url + QUERY.format(lat=lat, lng=lng), headers={"User-Agent": "TrainPulser-prototype"})
     data = json.load(urllib.request.urlopen(req, timeout=60))
     data = data if isinstance(data, list) else [data]
     rows = []
