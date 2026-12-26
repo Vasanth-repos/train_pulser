@@ -1,223 +1,212 @@
-# TrackPulse: Dynamic Forecast of Expected Time of Arrival (ETA) for Coaching Trains
+# Train Pulser
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FVasanth-repos%2Ftrack_pulse)
+**SIH 2026 · Problem SIH26028 · Dynamic forecast of expected time of arrival (ETA) for coaching trains**
+**Theme: Smart Automation · Team Tech Sprints (team ID 141310)**
 
-> **Smart India Hackathon (SIH) Problem Statement:** SIH26028  
-> **Organization:** Ministry of Railways, Government of India  
-> **Lead Repository:** [Vasanth-repos/track_pulse](https://github.com/Vasanth-repos/track_pulse)  
-> **Theme:** Official Government of India / IRCTC Light Accessible Portal Theme  
-> **Project Version:** 1.0.0 (Production-Ready Prototype)  
-> **Live PDF Spec:** [`TrackPulse_Technical_Approach_TechStack_Workflow.pdf`](TrackPulse_Technical_Approach_TechStack_Workflow.pdf)
+Train Pulser gives every station ahead of a running train an arrival time with a confidence range, learnt from how
+trains really run. Its core idea: **late now doesn't mean late there.** The timetable hides spare time on some
+stretches, and late trains use it to win time back; on other stretches they lose more. Train Pulser learns where,
+for every train, and tells passengers, station displays and control offices through one API.
 
----
+> Running-status displays today show *timetable + current delay*. Train Pulser shows *where the delay will be won
+> back or grow*, how sure it is, and why.
 
-## ⚡ 1-Click Hosting on Vercel
+## Contents
 
-To host this repository on Vercel:
+* [What it does](#what-it-does)
+* [Results](#results)
+* [The website](#the-website)
+* [How it works](#how-it-works)
+* [The model](#the-model)
+* [API](#api)
+* [Run it](#run-it)
+* [Project layout](#project-layout)
+* [Data sources](#data-sources)
+* [Limits and what is next](#limits-and-what-is-next)
+* [History](#history)
 
-1. Click the **Deploy with Vercel** button above or go to **[vercel.com/new](https://vercel.com/new)**.
-2. Select **`Vasanth-repos/track_pulse`** as the repository.
-3. Configure settings:
-   - **Framework Preset**: `Next.js` *(Auto-detected)*
-   - **Root Directory**: `./` *(Default)*
-   - **Build Command**: `npm run build` *(Auto-detected)*
-4. Click **Deploy**. Vercel will build and deploy the entire production application in ~60 seconds.
+## What it does
 
----
+| Problem statement asks for | Train Pulser | Where |
+|---|---|---|
+| Real-time ETA at every station | ETA for every station ahead of each live train, updated every 5 minutes | Train page, API |
+| Historical delay patterns, average sectional running times | Learnt per stretch from up to 5 years of runs; timetable vs usual vs slow-day running times | Train page, `/sections` |
+| Weather, congestion, preceding-train delays | Open-Meteo rain and fog-proxy temperature; reports of other trains on the next 200 km | Model inputs |
+| Confidence | **P10 / P50 / P90**: earliest likely, expected, latest likely; 8 in 10 arrivals fall inside | Train page, station board, API |
+| Delay recovery | Where each train wins back time, and how well we predict it on unseen runs | Train page, home |
+| Cascading delays | Trains ahead that can hold this one up; trains behind this one's delay can hold up | Train page, control |
+| Operating regimes | Normal, delayed, disrupted | Home, control |
+| Reasons behind ETA changes | The two inputs that moved each prediction most, in minutes | Train page, API |
+| Unscheduled halts | "Possibly held" when even a slow run would have reached the next station | Home, train page, control |
+| Platform conflicts | Two trains due at one platform within 5 minutes | Station board, control, API |
+| New, special, diverted trains | Any train number; history fetched on first open; learnt ETAs from the first run | Search |
+| Scale to thousands of trains | ~4,700 trains searchable; any opened train joins the live feed | Search, feed |
+| ML that keeps refining | Every live ETA scored on arrival; nightly retrain; a new model only replaces a better one | Home, How it works |
+| APIs for apps, station displays, control rooms | JSON API for each | [API](#api) |
 
-## Executive Summary
+## Results
 
-Traditional railway passenger information systems compute arrival times using a naive addition:
-$$\text{ETA} = \text{Scheduled Timetable Arrival} + \text{Current Delay}$$
+**On runs the model never saw** (3,832 runs, 90 days from 4 Aug 2026):
 
-In reality, railway networks are complex, interconnected non-linear systems subject to sectional speed variations, timetable slack recovery buffers, route congestion, and cascading rake/crew turnaround bottlenecks.
+| | Average error | Within 5 min |
+|---|---|---|
+| **Train Pulser** | **19.1 min** | 34% |
+| Delay carried forward (running-status displays) | 33.8 min | |
+| Printed timetable | 60.9 min | |
+| Train Pulser, arrivals in the next 30 minutes | **3.3 min** | **86%** |
 
-**TrackPulse** dynamically forecasts train arrival times using continuous probabilistic estimation:
-$$\text{Dynamic ETA} = \text{Current Time} + \text{Predicted Remaining Section Runtimes} + \text{Predicted Station Dwell Buffers} + \text{Coupled Turnaround Adjustments}$$
+**Spotting recovery:** of 24,001 times a train won back 5 or more minutes between two stations, Train Pulser predicted
+**81%**. Carrying the delay forward predicts none. Examples: Paschim Express 12925 wins back 47 min on average between
+Kurukshetra and Ambala Cantt (we predict 49); Netaji Express 12312 wins back 60 min between Mirzapur and Pt. Deen
+Dayal Upadhyaya Jn (we predict 61).
 
----
+**Live, against other estimates** (first day, same 415 arrivals): Train Pulser **9.7 min** average error, RailRadar's
+own forecast 10.5 min, delay carried forward 13.8 min. Across all 923 live arrivals checked that day: Train Pulser
+11.4 min, delay carried forward 16.7 min.
 
-## Key Capabilities & Core Features
+Long-distance trains are the hardest: Howrah Mail 12809 loses about 4 hours between Jalgaon and Kharagpur on most runs,
+and the model learns that (a train 5 h 38 min late at Bhusaval is predicted about 10 hours late at Kharagpur, as on
+past runs).
 
-### 1. Calibrated Quantile Forecasts & Uncertainty Bounds
-- Computes **$P_{10}$ (Optimistic)**, **$P_{50}$ (Most Likely)**, and **$P_{90}$ (Conservative)** arrival windows.
-- **Strict Invariant Guarantee**: Mathematically enforced $P_{10} \le P_{50} \le P_{90}$ across all 16,992 sections.
-- **Dynamic Confidence Score**: Calibrated reliability index ($0-100\%$) indicating forecast certainty.
+## The website
 
-### 2. Machine Learning Model Governance & Explainability (`/ml`)
-- **LightGBM Gradient Boosted Decision Trees** predicting delay probability and quantile variance.
-- **Certified Performance Metrics**:
-  - **ROC-AUC**: `0.9205`
-  - **PR-AUC**: `0.9671`
-  - **Brier Score**: `0.0988` (well within the $< 0.10$ threshold)
-  - **Log Loss**: `0.3141`
-- **Top 10 Feature Importances**: Interactive attribution bars for historical route baseline, monsoon/fog seasonal severity, rake turnaround shortfalls, train priority categories, and zonal congestion.
-- **Zero-Leakage & Temporal Integrity**: 100% target and future field exclusion validated chronologically.
+| Page | What it shows |
+|---|---|
+| **Home** | Search any train; running trains as cards with a mini track showing how far along each one is; accuracy and recovery, train by train; live head-to-head |
+| **Train** | Left: the journey as a track, each station with Expected, Earliest and Latest, green and red stretches where it wins back or loses time, reasons, and other estimates. Right: arrival summary, what-if form (any station, any delay), trains in front and coming the other way, trains this delay can hold up. Below: where this train wins back time, running time between stations |
+| **Control** | Status counts; possibly held trains, platform clashes, late trains with others following; every running train, worst first. Refreshes every minute |
+| **Stations** | A platform display board for any station: every train on its way, platform, expected time and range |
+| **Map** | Every operational line in India, single and double track, with live trains coloured by status |
+| **How it works** | Data, inputs, models tried, results, testing, P10/P50/P90, recovery, cascades, halts, limits, API |
 
-### 3. What-If Network Delay Simulation Sandbox (`/simulate`)
-- **Universal Train Simulation**: Supports injection of delays on **any train** across the 2,810 Indian Railways network.
-- **Operational Disruption Presets**: Signal failure at intermediate block, monsoon caution orders, feeder turnaround shortfalls, loco traction motor overheat, and emergency track maintenance.
-- **Cascading Ripple Effects**: Instantly computes downstream propagated delays, secondary train departure pushes, and passenger connection escalations.
+Light theme, works on phones; delays read as hours and minutes ("+5 h 38 min") with the day or date for arrivals past
+midnight. A 3-minute walkthrough for judges is in [DEMO.md](DEMO.md).
 
-### 4. Passenger Smart Trip Recommendation Hub (`/passenger`)
-- Multi-criteria decision engine evaluating train options between any source and destination.
-- **Interactive Fine-Grained Weight Customization**: Sliders for Arrival Quality, AI Reliability, Historical Punctuality, and Connection Buffer Safety.
-- Displays composite utility scores and criteria breakdowns for recommended services and alternatives.
+**Public link:** https://sih-26028.vercel.app serves a snapshot of the site: `python snapshot.py` rebuilds `public/`,
+and committing it updates the link. The live version, with the 5-minute feed and the what-if form, runs on our server.
 
-### 5. Official IRCTC / Ministry of Railways Portal Design
-- Authentic government aesthetic with Deep Navy Blue (`#082b4c`), Indian Saffron (`#ff9933`), High-Contrast Dark Slate typography, and Accessible White Cards.
-- Bilingual branding headers, accessibility modal with font scaling (`A- A A+`), high-contrast toggle, voice speech announcements (TTS), and keyboard navigation shortcuts.
-
-### 6. Universal 2,810-Train Telemetry & Coach Visualizer (`/train/[id]`)
-- Real-time running status for any Indian Railways train number (e.g. `12675`, `12951`, `12301`, `22436`).
-- **Interactive Coach Layout**: Color-coded rake composition (Loco, AC First, AC 2-Tier, AC 3-Tier, Sleeper, Pantry, General, Guard).
-- **Intermediate Halts Timetable**: Scheduled vs. predicted dynamic arrival/departure with delay minutes at each stop.
-- **Technical Dimensions**: Locomotive model (WAP-7 / WAP-5), gross tonnage, rake length, max speed, and brake systems.
-
-### 7. Terminal Station Operational Board (`/station/[id]`) & Corridor Map (`/network`)
-- Real-time station capacity and traffic monitoring (MAS, NDLS, HWH, SBC, BZA, BRC, NGP, CNB).
-- Inbound feeder delays, platform occupancy, and **Turnaround Shortfall Coupling Graph** tracking `RAKE`, `CREW`, and `PASSENGER_CONNECTION` dependencies.
-
-### 8. Feature-Phone SMS Gateway Fallback (`/pnr`)
-- Virtual and physical numeric keypad simulator accepting SMS queries via `139` or HTTP webhooks (Twilio / Fast2SMS).
-- Strict guarantee of responses fitting within the 160-character GSM standard for low-bandwidth environments.
-- Mandatory data privacy masking on PNR lookups (`******7890`).
-
----
-
-## Application Architecture
+## How it works
 
 ```
-TrackPulse/
-├── app/
-│   ├── page.tsx               # IRCTC Live Operations Hub & Hero Search
-│   ├── layout.tsx             # Government Light Portal Layout & Meta
-│   ├── globals.css            # Light theme tokens & accessible utilities
-│   ├── ml/page.tsx            # AI Model Governance & Feature Explainability Hub
-│   ├── simulate/page.tsx      # Universal What-If Delay Propagation Simulator
-│   ├── passenger/page.tsx     # Passenger Multi-Criteria Recommendation Hub
-│   ├── network/page.tsx       # Live Network Map & Zonal Congestion Dashboard
-│   ├── station/[id]/page.tsx  # Terminal Station Operations & Coupling Graph
-│   ├── train/[id]/page.tsx    # Dynamic ETA, Coach Visualizer & Halts Timetable
-│   ├── pnr/page.tsx           # Masked PNR Status & SMS Keypad Simulator
-│   └── api/                   # High-Speed REST Endpoints (< 15ms latency)
-│       ├── metrics/           # GET ML validation metrics & feature gain
-│       ├── trains/[id]/eta/   # GET Dynamic ETA with P10/P50/P90
-│       ├── simulate/          # POST What-if delay injection & ripple effect
-│       ├── recommend/         # POST Multi-criteria passenger train ranking
-│       ├── network/analyze/   # POST Junction traffic & turnaround analysis
-│       ├── stations/[id]/     # GET Station details & incoming flows
-│       ├── pnr/status/        # POST Masked PNR record lookup
-│       ├── sms/inbound/       # POST Feature-phone SMS gateway (<= 160 chars)
-│       └── replay/            # GET/POST Incident chronological replay
-├── components/
-│   ├── Navbar.tsx             # Government header, language selector & search
-│   ├── AccessibilityModal.tsx # TTS voice, contrast, font-scaling, shortcuts
-│   ├── ControlRoomKPIs.tsx    # Live network metrics & link to /ml
-│   ├── IRCTCBookingSearchHero.tsx # Authentic IRCTC train booking search
-│   ├── IRCTCTrainDetailView.tsx   # Coach layout visualizer & intermediate halts
-│   ├── DelayTrajectoryChart.tsx  # Dynamic quantile progression chart
-│   ├── TechnicalDimensionsCard.tsx# Loco, rake, and infrastructure specs
-│   ├── PropagationGraph.tsx   # Visual turnaround shortfall dependency tree
-│   ├── NetworkMap.tsx         # Interactive pan/zoom Indian Railways corridor map
-│   ├── ReplayController.tsx   # Time-travel historical incident step replay
-│   └── SMSPhoneSimulator.tsx  # Hardware-style feature phone with keypad
-├── lib/
-│   ├── data/data_store.ts     # In-memory fast cache & 2,810 train telemetry
-│   ├── eta/dynamic_eta_engine.ts # Dynamic quantile calculation engine
-│   ├── propagation/propagation_engine.ts # Turnaround dependency tracker
-│   ├── simulation/simulation_engine.ts   # What-if scenario ripple engine
-│   ├── recommendation/recommendation_engine.ts # Multi-criteria ranking
-│   ├── pnr/pnr_provider.ts    # Masked PNR validation & lookup
-│   └── sms/sms_adapter.ts     # GSM 160-char SMS formatter & TwiML generator
-├── ml/
-│   ├── delay_model.txt        # Trained LightGBM model artifact
-│   ├── model_metrics.json     # Certified ROC-AUC, PR-AUC, and feature gains
-│   └── feature_schema.json    # Verified feature vector schema
-├── kaggle/                    # 7 Reproducible Kaggle Notebooks
-│   ├── 01_data_audit.ipynb
-│   ├── 02_preprocess.ipynb
-│   ├── 03_feature_engineering.ipynb
-│   ├── 04_train_delay_model.ipynb
-│   ├── 05_train_eta_model.ipynb
-│   ├── 06_calibration.ipynb
-│   └── 07_export_artifacts.ipynb
-├── tests/
-│   ├── comprehensive_e2e_test.js # Full automated E2E analysis test suite
-│   ├── engine.test.js            # Core mathematical invariant tests
-│   └── test_engine.py            # Python artifact & metric verification
-└── package.json
+ whereismytrain cache ─┐
+                       ├─► live/feed.py (every 5 min) ─► POST /api/trains/<no>/position ─► positions, ETAs logged
+ RailRadar ────────────┘        │  merge per station          │
+                                │  (fresher wins)             ▼
+                                ▼                       app.py + api.py (Flask)
+                         runs table (SQLite) ◄──────────  model/eta.py: predict, P10/P90, reasons, recovery
+                                │
+          03:00 nightly:  live/weather.py → model/train.py → model/backtest.py
+                          (weather)          (retrain, champion/challenger)  (accuracy, recovery, P10/P90 bands)
 ```
 
----
+1. **History.** `etl/clean.py` turns stop-level run history into one `runs` table: one row per train, run and
+   station, with scheduled and actual times. Delay is computed from timestamps, so early trains show as negative.
+2. **Live.** `live/feed.py` asks both sources about every followed train, keeps the fresher report per station, saves
+   every observed stop (so the model keeps learning), posts the position, logs RailRadar's forecast and expected
+   platforms, and writes a heartbeat. If the heartbeat stops for 15 minutes the site says live updates are paused and
+   shows last-known positions.
+3. **Predict.** For the train's position and delay, `model/eta.py` builds inputs for every station ahead and asks the
+   model in use for the delay there. P10 and P90 come from the model's measured errors.
+4. **Check and relearn.** Every ETA from a live position is logged and scored when the train arrives. Every night the
+   models are retrained and the test re-run; a new model replaces the old one only if it is at least as accurate.
 
-## REST API Reference
+## The model
 
-| Endpoint | Method | Description | Sample Parameters / Body |
-|:---|:---:|:---|:---|
-| `/api/metrics` | `GET` | ML model validation metrics, ROC-AUC, feature importances | None |
-| `/api/trains/:id/eta` | `GET` | Dynamic ETA prediction with $P_{10}/P_{50}/P_{90}$ | `?delay=25&station=CNB` |
-| `/api/stations/ALL` | `GET` | Complete station network graph | None |
-| `/api/stations/:id` | `GET` | Station details, platforms, and incoming traffic | None |
-| `/api/network/analyze` | `POST` | Junction congestion & turnaround conflicts | `{"station_id": "MAS", "time_window_minutes": 180}` |
-| `/api/simulate` | `POST` | What-if delay injection & downstream ripple | `{"train_id": "12675", "delay_injection_minutes": 45}` |
-| `/api/recommend` | `POST` | Multi-criteria passenger train ranking | `{"source": "MAS", "destination": "CBE", "weights": {...}}` |
-| `/api/pnr/status` | `POST` | Masked PNR status & connection risk | `{"pnr": "1234567890"}` |
-| `/api/sms/inbound` | `POST` | Feature-phone SMS processing ($\le 160$ chars) | `{"message": "ETA 12675", "sender": "9876543210"}` |
-| `/api/replay` | `GET` | Time-travel incident playback state | `?step=2&speed=1` |
+**Inputs:** how late the train is now and where, distance and time to go, time of day, day and season, how
+similar past runs behaved from here, how this stretch ran in the last 14 days, congestion on the line ahead, and
+weather where the train is heading.
 
----
+**The model** is our own machine-learning model. Several kinds of model were tried against two baselines (delay
+carried forward, similar past runs); the most accurate on a validation window is used, and its accuracy is reported
+once on a later test window. The split is always by date, never random. Model details are kept within the team.
 
-## Quickstart & Local Setup
+**P10 / P50 / P90:** P50 is the prediction. P10 and P90 are the 10th and 90th percentile of the model's real errors
+on unseen runs, per train and per horizon (next hour, 1 to 3 h, 3 to 8 h, 8 to 24 h, more than a day), so 8 in 10
+arrivals land inside.
 
-### Prerequisites
-- **Node.js**: `v18+` or `v20+` or `v24+`
-- **Python**: `3.10+` (optional, for Kaggle/training scripts)
+**Reasons:** each input's exact share of the prediction, grouped into plain reasons ("last 14 days on this stretch
++10 min").
 
-### Installation & Execution
-```bash
-# 1. Clone repository
-git clone https://github.com/Vasanth-repos/track_pulse.git
-cd track_pulse
+**Cold start:** a train with fewer than 10 runs uses its latest timetable, and the model answers from how all trains
+behave on comparable stretches until its own history builds up.
 
-# 2. Install dependencies
-npm install
+## API
 
-# 3. Run automated tests (Unit + Full E2E Suite)
-npm test
+All JSON, times ISO 8601 in IST.
 
-# 4. Start Next.js development server
-npm run dev
+| Request | For | Returns |
+|---|---|---|
+| `GET /api/trains` | Apps | Followed trains and their stations |
+| `GET /api/trains/16021/eta?at=KPD&delay=30` | Apps, controllers | What-if ETAs for every station ahead |
+| `GET /api/trains/16021/live` | Apps | ETAs from the train's last reported position |
+| `POST /api/trains/16021/position` | Live feed | Record a position: `{"station", "delay", "date", "reported_at"}` |
+| `GET /api/trains/16021/sections` | Planners | Running time between stations: timetable, usual, slow days |
+| `GET /api/stations/NDLS/arrivals` | Station displays | Trains on their way, with platform, P10/P50/P90 |
+| `GET /api/control` | Control office | Every running train: position, delay, delay ahead, trend, status, possible halt |
+| `GET /api/platforms/clashes` | Control office | Two trains due at one platform within 5 minutes |
+| `GET /api/accuracy`, `/api/accuracy/live` | Anyone | Test accuracy, recovery, live scores |
+
+Each station ahead carries `scheduled`, `eta`, `p10`, `p50`, `p90`, `delay_min`, `change_min` (negative = time won
+back), `method`, `similar_runs` and `why`.
+
+## Run it
+
+```
+pip install -r requirements.txt
+python etl/clean.py                                   # Kaggle CSVs in data/raw/
+python live/feed.py backfill 2025-03-01 2026-10-31    # history for the followed trains
+python live/weather.py
+python model/train.py && python model/backtest.py
+python app.py                                         # http://127.0.0.1:5000
+python live/feed.py live                              # second terminal: live positions + nightly relearn
+python tests/check_api.py                             # API checks
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in your browser.
+To reach it from a phone, run `python -m flask --app app run --host 0.0.0.0` and open the laptop's address on port
+5000 (a laptop hotspot works where campus Wi-Fi blocks devices from each other).
 
----
+The run database (over 100 MB) and the trained model are built locally and not stored in the repository.
 
-## Automated Verification & Test Suite
+## Project layout
 
-TrackPulse includes an end-to-end automated test suite verifying all REST APIs, mathematical invariants, and frontend server-side rendered pages:
+| Path | What |
+|---|---|
+| `app.py` | Website routes: home, train, control, stations, map, how it works |
+| `api.py` | JSON API, live positions, control rows, platform clashes, station boards |
+| `model/eta.py` | Inputs, similar runs, prediction, P10/P90 bands, reasons |
+| `model/train.py` | Train, pick the best, champion / challenger |
+| `model/backtest.py` | Accuracy, recovery spotting and P10/P90 calibration on unseen runs |
+| `model/score.py` | Live scoring, head-to-head with RailRadar |
+| `live/feed.py` | Live feed, backfill, adopting new trains, nightly relearn |
+| `live/weather.py` | Weather history and forecast per 50 km square |
+| `etl/` | Cleaning the historical runs |
+| `templates/`, `static/` | Pages, styles, network map data |
+| `data/*.json` | Train and station names, latest accuracy and model reports |
+| `network_map/`, `cross checked/`, `Railway Network Official.pdf` | Reference data from the first prototype |
 
-```bash
-# Run both unit and end-to-end integration tests:
-npm test
+## Data sources
 
-# Run standalone comprehensive E2E analysis test:
-npm run test:e2e
+* Historical runs: Kaggle "Indian Railways: stop-level delay history" (GPL-3.0), plus runs collected from the live
+  sources since March 2025.
+* Live positions: whereismytrain.in public cache and RailRadar.
+* Train and station names: [datameet/railways](https://github.com/datameet/railways).
+* Track geometry: India railway network open data (carried over from the first prototype).
+* Weather: [Open-Meteo](https://open-meteo.com/).
 
-# Run Python verification suite:
-python tests/test_engine.py
-```
+None of these are official Indian Railways data. In service, the same API would take its inputs from NTES, RTIS and
+COA, with no change to the model.
 
-### Verified Test Results
-- **19 of 19 End-to-End Tests Passing (100% Pass Rate)**
-- **Quantile Invariant**: Strictly enforces $P_{10} \le P_{50} \le P_{90}$ across all sections.
-- **Privacy Standard**: PNR lookup strictly masked as `******7890`.
-- **Feature-Phone Guarantee**: All SMS responses strictly within 160 characters.
-- **Average API Response Time**: $\approx 15 \text{ ms}$.
-- **Average SSR Page Render Time**: $\approx 55 \text{ ms}$.
+## Limits and what is next
 
----
+* Positions come from station reports, not GPS; with RTIS the same API would get a position every few seconds.
+* Congestion and cascades only see the trains Train Pulser follows; with the whole network in the feed they see all
+  traffic.
+* A station can only be predicted once it has reported in past runs, so a few routes end a station or two early.
+* Planned for deployment, not in the prototype: a graph neural network for delay propagation, and the production stack
+  from our proposal (Kafka, TimescaleDB/PostGIS, Redis cache, MLflow model registry, zone-wise rollout).
 
-## Transparency & Compliance Statement
-In strict compliance with hackathon and competition standards, TrackPulse uses canonical historical Indian Railways timetable records, certified LightGBM model weights, and dynamic telemetry engines. External data adapters (NTES, RTIS, RailRadar, Twilio SMS) are cleanly isolated behind standardized provider interfaces for immediate drop-in authorization without requiring architectural changes.
+## History
+
+The first prototype (FastAPI: network map, station weather, schedules, September 2026) is earlier in this
+repository's history. Train Pulser replaced it from 25 October 2026 with a Flask app built around the ETA model; its
+network map reuses the first prototype's track data.

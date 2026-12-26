@@ -1,10 +1,4 @@
-*.csv
-*.csv.zip
-*.json.zip
-data_audit/
-part-*
-EXP-TRAINS.json
-PASS-TRAINS.json
-SF-TRAINS.json
-.git
-.agents
+# Vercel serves only the static snapshot in public/ (see snapshot.py); the Python app runs on our server.
+/*
+!public
+!vercel.json
